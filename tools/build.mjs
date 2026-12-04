@@ -39,8 +39,8 @@ writeFileSync('dist/index.html', html);
 // The AquaPlay contract the bridge relies on. A new release that renames any of these
 // stops the build with a clear list, instead of a feature quietly breaking on the TV.
 const IDS = ['stage', 'video-layer', 'prog-info', 'pi-title', 'pi-desc', 'osd', 'osd-name', 'osd-desc', 'epg-panel', 'epg-desc', 'channel-list', 'pm-desc', 'pm-now', 'pm-name', 'pm-logo'];
-const CODE = ['factoryReset=', 'resetSettings=', 'refreshPlaylist=', 'nowNext=', 'episode=', 'playingChannel=', 'isFullscreen=', 'webapis.avplay', 'AQUAPLAY_UPDATE', 'epg-row', 'ch-row', 'ch-what', 'playing-full', 'pi-next', 'pi-meta'];
-const appJs = readFileSync('dist/js/app-b.js', 'utf8') + readFileSync('dist/css/app.css', 'utf8');
+const CODE = ['factoryReset=', 'resetSettings=', 'refreshPlaylist=', 'nowNext=', 'episode=', 'playingChannel=', 'isFullscreen=', 'webapis.avplay', 'AQUAPLAY_UPDATE', 'epg-row', 'ch-row', 'ch-what', 'playing-full', 'pi-next', 'pi-meta', 'Crash=', 'bye='];
+const appJs = readFileSync('dist/js/app-b.js', 'utf8') + readFileSync('dist/css/app.css', 'utf8') + readFileSync('dist/js/crash.js', 'utf8');
 const missing = IDS.filter((id) => !html.includes(`id="${id}"`)).map((id) => '#' + id).concat(CODE.filter((c) => !appJs.includes(c)));
 if (missing.length) throw new Error(`AquaPlay ${lock.version} changed what the bridge uses: ${missing.join(', ')}; review src/bridge and src/extras before shipping`);
 

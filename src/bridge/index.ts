@@ -8,6 +8,7 @@ import { installHousekeeping } from './housekeeping.ts';
 import { installPointer } from './pointer.ts';
 import { installSleepGuard } from './sleepguard.ts';
 import { installAdult } from './adult.ts';
+import { installExitMark } from './exitmark.ts';
 
 declare const __APP_ID__: string;
 declare const __AQUAPLAY_VERSION__: string;
@@ -53,6 +54,9 @@ installPointer(w, () => !!document.getElementById('webos-info'));
 installSleepGuard(w as never);
 // Parental control: AquaPlay's adult check also knows group names beyond English.
 installAdult(w);
+// Exit on the remote: webOS hides the card before unloading, which AquaPlay's
+// crash detector read as a close by the TV and warned about on the next start.
+installExitMark(w as never);
 
 // Tizen draws video through an <object type="application/avplayer"> hole; here
 // the bridge's <video> is the picture, so the placeholder stays invisible.
