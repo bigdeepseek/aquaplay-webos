@@ -1,0 +1,6 @@
+{
+  "comment": "The AquaPlay release this port is built from. Bump version+url+sha256 together.",
+  "version": "1.0.55",
+  "url": "https://github.com/AquaPlayIPTV/aquaplay-samsung/releases/download/v1.0.55/AquaPlay-1.0.55.wgt",
+  "sha256": "dd6c9a79ae1f2b9bc06c7806b84296824f1ff1d1e3f10b7dd6a0102b012053c6"
+}

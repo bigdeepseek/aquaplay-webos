@@ -1,0 +1,22 @@
+{
+  "name": "aquaplay-webos",
+  "version": "0.24.2",
+  "private": true,
+  "description": "webOS port of AquaPlay IPTV: AquaPlay's Samsung release + a webOS bridge",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"src/**/*.test.ts\"",
+    "build": "node tools/build.mjs",
+    "package": "node tools/build.mjs && node tools/ipk.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  }
+}

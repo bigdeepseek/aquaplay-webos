@@ -1,0 +1,16 @@
+{
+  "id": "com.aquaplay.webos",
+  "version": "0.1.0",
+  "vendor": "Unofficial port",
+  "type": "web",
+  "main": "index.html",
+  "title": "AquaPlay IPTV",
+  "appDescription": "Lightweight IPTV player: M3U, Xtream Codes and Stalker portals",
+  "icon": "icon.png",
+  "largeIcon": "icon.png",
+  "bgColor": "#000000",
+  "iconColor": "#0b1a33",
+  "resolution": "1920x1080",
+  "disableBackHistoryAPI": true,
+  "transparent": false
+}
