@@ -25,6 +25,7 @@ This repository holds the releases of the Samsung app, ready to install with [Ap
 - Backup channels for one that fails, or on to the next channel by itself
 - Sort favourites and give them their own numbers, number each group from 1, put a group in the main menu, and hide country codes in names
 - Categories in the TV Catalogue (films, sport, news and more) and programme pictures, where your guide has them
+- Multi-view: two channels at once (2023 TVs and newer)
 - Hide channels with no guide, and press Left or Right on the list to change group (settings)
 - Two layouts: the schedule beside the channel list, or a guide grid
 - A full programme guide: now and next on every channel, and a TV Catalogue over several days
@@ -44,6 +45,9 @@ This repository holds the releases of the Samsung app, ready to install with [Ap
 - A page for each film, with its story, cast and director, and series in the same look with their cast and director and a row of episodes
 - Films and series from addons you add, with the address sent from your phone
 - New since last time and a New badge, a menu for each category (hide or lock it), the right film when the details are wrong, and descriptions translated with your own Google Gemini key
+- Cast and director on a page of their own, ratings from critics and viewers, and the other copies of a film on its page
+- Skip intros and credits in films and episodes, and a card for the next episode
+- Movies and Series open while the list is still loading
 - Trailers play inside AquaPlay
 - OK over a film or an episode shows the info bar first, with Pause ready; OK again pauses
 - Mark what you watch on your Simkl account
@@ -55,12 +59,14 @@ This repository holds the releases of the Samsung app, ready to install with [Ap
 - DVB subtitles on TVHeadend channels
 - A channel, film or episode that drops reconnects by itself, films and episodes from where they stopped
 - A choice of HLS player for live channels that keep stopping
+- The resolution and the sound on the info bar, and when a film or episode ends
 - A delay warning, a sleep timer and a clock in the corner
 
 **Yours**
-- Profiles, each with their own favourites and history
+- Profiles with a picture and a PIN, each with their own favourites and history
+- Continue watching and your TV's inputs on the home screen
 - Aqua, OLED and Custom themes with 24 accent colours, four text sizes up to Extra large
-- 25 languages: English, Spanish, French, German, Portuguese, Italian, Polish, Russian, Hindi, Japanese, Korean, Hebrew, Arabic, Chinese, Turkish, Finnish, Vietnamese, Dutch, Romanian, Greek, Ukrainian, Swedish, Czech, Persian and Indonesian
+- 26 languages: English, Spanish, French, German, Portuguese, Italian, Polish, Russian, Hindi, Japanese, Korean, Hebrew, Arabic, Chinese, Turkish, Finnish, Vietnamese, Dutch, Romanian, Greek, Ukrainian, Swedish, Czech, Persian, Indonesian and Hungarian
 - Settings with a search, a parental PIN and channel locks
 - No advertisements, no tracking, no account
 
