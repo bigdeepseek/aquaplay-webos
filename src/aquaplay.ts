@@ -28,7 +28,7 @@ export const CONTRACT = ['webapis.avplay', 'AQUAPLAY_UPDATE', 'DOMContentLoaded'
   'factoryReset=', 'resetSettings=', 'refreshPlaylist=', 'needsPin=', 'activeProfile=', 'freezeReload', 'okHold', 'descScroll',
   'nowNext=', 'episode=', 'playingChannel=', 'isFullscreen=', '_hideOsd=', '.act=function', 'nothingOver=', 'holdOk=',
   'noPointer=', 'isAdult=', 'zapOn=', 'hhmm=', 'timeSpan=', 'dateLabel=', 'setSleep=', 'sleepMinutes=', 'isPlaying=',
-  'epg-row', 'ch-row', 'ch-what', 'playing-full', 'pi-next', 'pi-meta', 'with-pause', 'osd-quality', 'osd-over', 'osd-back', 'stall-warn'];
+  'epg-row', 'ch-row', 'ch-what', 'playing-full', 'pi-next', 'pi-meta', 'with-pause', 'osd-quality', 'osd-over', 'osd-back', 'stall-warn', 'AquaPlay {v} is available'];
 
 /** A call into AquaPlay or the TV that must never break anything: undefined when it fails. */
 export function safe<T>(call: () => T): T | undefined {
@@ -61,7 +61,7 @@ export function say(aqua: Aqua, text: string, vars: Vars = {}): string {
 
 // What the bridge keeps in the app's storage. Everything starts with the prefix, so AquaPlay's clean-up covers it.
 const PREFIX = 'webos.';
-export const KEPT = { all: PREFIX, cache: PREFIX + 'info.cache.', infoOn: PREFIX + 'info.enabled', adultWords: PREFIX + 'adult.words' };
+export const KEPT = { all: PREFIX, cache: PREFIX + 'info.cache.', infoOn: PREFIX + 'info.enabled', adultWords: PREFIX + 'adult.words', update: PREFIX + 'update' };
 
 /** Removes the keys that start with `prefix`, except `keep`. Returns how many. */
 export function forget(storage: Storage, prefix: string, keep?: string): number {

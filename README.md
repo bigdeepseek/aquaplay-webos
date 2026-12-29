@@ -109,6 +109,11 @@ such as `Store.factoryReset`, `EPG.nowNext`). If a release renames any of
 them the build stops and lists them, so nothing breaks silently on a TV.
 Most releases need no bridge change at all
 
+Build with `UPDATE_NOTICE=1` and the app itself says when it has fallen behind:
+at every start, for two seconds, once a newer AquaPlay release is three days old.
+It then asks GitHub once a day. Without the switch, the default, nothing is shown
+and GitHub is never asked: right for a TV whose owner should not have to care
+
 ## Info card (programme lookup)
 
 Info opens the programme's guide text in AquaPlay's own panel; pressing it again

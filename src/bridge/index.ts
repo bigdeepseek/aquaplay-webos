@@ -11,9 +11,12 @@ import { installSleepGuard } from './sleepguard.ts';
 import { installAdult } from './adult.ts';
 import { installExitMark } from './exitmark.ts';
 import { installEmptyGuide } from './emptyguide.ts';
+import { installUpdateNotice } from './updatenotice.ts';
+import { getText } from '../net.ts';
 
 declare const __APP_ID__: string;
 declare const __AQUAPLAY_VERSION__: string;
+declare const __UPDATE_NOTICE__: boolean;
 
 interface W extends AquaWindow {
   tizen?: unknown; webapis?: unknown; PalmSystem?: { platformBack?(): void };
@@ -56,6 +59,9 @@ installAdult(w);
 // Exit on the remote: webOS hides the card before unloading, which AquaPlay's
 // crash detector read as a close by the TV and warned about on the next start.
 installExitMark(w);
+// A newer AquaPlay than the one inside this app is named for a moment at the start: only in a build made
+// with UPDATE_NOTICE=1, any other has none of it.
+if (__UPDATE_NOTICE__) installUpdateNotice(w, __AQUAPLAY_VERSION__, getText);
 
 // Tizen draws video through an <object type="application/avplayer"> hole; here
 // the bridge's <video> is the picture, so the placeholder stays invisible.

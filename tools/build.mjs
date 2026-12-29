@@ -29,7 +29,7 @@ const words = existsSync('local/words.json') ? readFileSync('local/words.json', 
 await build({
   entryPoints: ['src/bridge/index.ts'], outfile: 'dist/webos/bridge.js', bundle: true, format: 'iife',
   target: ['chrome79'], minify: !dev, sourcemap: dev ? 'inline' : false, legalComments: 'none', logLevel: 'warning',
-  define: { __APP_ID__: JSON.stringify(appinfo.id), __AQUAPLAY_VERSION__: JSON.stringify(lock.version), __MORE_WORDS__: JSON.stringify(JSON.parse(words)) },
+  define: { __APP_ID__: JSON.stringify(appinfo.id), __AQUAPLAY_VERSION__: JSON.stringify(lock.version), __MORE_WORDS__: JSON.stringify(JSON.parse(words)), __UPDATE_NOTICE__: String(process.env.UPDATE_NOTICE === '1') },
 });
 
 // The one change to AquaPlay's files: Samsung's webapis.js loader becomes the
