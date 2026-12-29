@@ -8,6 +8,8 @@ const SOURCES: Source[] = [cinemeta, tmdb, wikidata, programmes];
 
 /** Asked in rounds: each round together, the next one only when none is sure yet. */
 export const WORKS: Source[][] = [[cinemeta, tmdb], [wikidata]];
+/** Asked for anything at all when nothing fits. It answers only what it knows; Cinemeta always answers something. */
+export const ANYTHING: Source[] = [tmdb];
 export const PROGRAMMES: Source[][] = [[programmes], [cinemeta, tmdb]];
 
 /** The service a found work's facts and card come from. */

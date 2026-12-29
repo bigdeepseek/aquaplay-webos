@@ -1,5 +1,6 @@
 // The building blocks of every info view. The guide panel and the film card are put together from these,
 // so text, button and status line look and behave the same in both; a fix here reaches every view.
+import { atEnd, Glide, overflows, showBar } from './scroll.ts';
 import { expandWords, shortened } from './texts.ts';
 
 export function el(tag: string, cls?: string, text?: string): HTMLElement {
@@ -57,23 +58,25 @@ export function thumb(kind: string, text: string, poster: string | undefined, ch
   return box;
 }
 
-/** Any description: never ends in dots, fades while there is more below, scrolls, and can say that it ends here. */
+/** Any description: never ends in dots, fades while there is more below, and scrolls beside a bar. */
 export class TextBox {
   readonly box: HTMLElement;
-  /** Says that a shortened text has nothing more; hidden it keeps its room. */
-  end: HTMLElement | null = null;
-  constructor(cls: string, text: string, ends = '') {
-    const whole = shortened(text);
-    this.box = el('div', cls, whole || text);
+  private glide: Glide;
+  constructor(cls: string, text: string) {
+    this.box = el('div', cls, shortened(text) || text);
     this.box.setAttribute('dir', 'auto');
-    if (whole && ends) this.end = this.box.appendChild(el('div', 'wi-end', ends));
+    this.box.addEventListener('scroll', () => this.fade());      // by itself, the wheel or the bar
+    this.glide = new Glide(this.box);
   }
   /** Some of it does not fit. */
-  get hidden(): boolean { return this.box.scrollHeight > this.box.clientHeight + 2; }
+  get hidden(): boolean { return overflows(this.box); }
   fade(): boolean {
-    this.box.classList.toggle('cut-y', this.box.scrollTop + this.box.clientHeight < this.box.scrollHeight - 2);
+    showBar(this.box, this.hidden);
+    this.box.classList.toggle('cut-y', !atEnd(this.box));
     return this.hidden;
   }
+  /** From now on it moves by itself when it does not fit. */
+  move(): void { this.glide.run(this.box.textContent); }
   scroll(dy: number): void { this.box.scrollTop += dy; this.fade(); }
 }
 
@@ -81,16 +84,24 @@ export class TextBox {
 export function expandButton(lang: string, less: boolean, press: () => void): HTMLElement {
   const b = el('button', 'btn focused wi-more');
   b.onclick = press;
-  labelButton(b, lang, less);
-  return b;
-}
-export function labelButton(b: HTMLElement, lang: string, less: boolean): void {
   b.textContent = expandWords(lang)[less ? 1 : 0];
   b.setAttribute('aria-expanded', String(less));
+  return b;
+}
+
+/** One try of a search: the title as it was, the part of it being asked for, and whether anything alike will do by now. */
+export interface Try { title: string; part: string; loose: boolean }
+/** The title stays where it is; the words a try leaves out are struck through. */
+export function showTry(line: HTMLElement, label: string, { title, part, loose }: Try): void {
+  const at = title.indexOf(part), [before, after] = at < 0 ? ['', ''] : [title.slice(0, at), title.slice(at + part.length)];
+  setStatus(line, label + ': ', true);
+  line.classList.toggle('wi-loose', loose);
+  for (const [cls, text] of [['wi-off', before], ['wi-on', part], ['wi-off', after]]) if (text) line.appendChild(el('span', cls, text));
 }
 
 /** Writes a status, with AquaPlay's own spinner while busy, the one animation it allows. */
 export function setStatus(line: HTMLElement, text: string, busy: boolean): void {
+  line.classList.remove('wi-loose');
   line.classList.toggle('wi-loading', busy);
   line.textContent = text;
   if (busy) line.insertBefore(el('i', 'spinner'), line.firstChild);

@@ -34,7 +34,13 @@ const SXEX_RE = /\bS(\d{1,2})\s*E(\d{1,3})\b/i;
 const YEAR_RE = /\((19\d{2}|20\d{2})\)|,\s*(19\d{2}|20\d{2})\s*$/;
 const AGE_RE = /[([]\s*(?:\d{1,2}\s*\+|[-+]\s*\d{1,2})\s*[)\]]|\b\d{1,2}\+(?=\s|$)|(?<=\s)\+\d{1,2}(?=\s|$)/g;
 
-export function parseTitle(raw: string): ParsedTitle {
+/** "Season 1, episode 5. ...": what a description opens with, when it names both. */
+function opening(desc: string): [number, number] | undefined {
+  const [s, e] = numbered(desc.slice(0, 60));
+  return s && e && Math.min(s.index, e.index) < 4 ? [+s[1], +e[1]] : undefined;
+}
+
+export function parseTitle(raw: string, desc = ''): ParsedTitle {
   let t = String(raw || '').replace(/[«»"“”„]/g, ' ').replace(/^[^\p{L}\p{N}]+/u, '').replace(/\s+/g, ' ').trim();
   const out: ParsedTitle = { query: '', fallbacks: [] };
 
@@ -54,6 +60,9 @@ export function parseTitle(raw: string): ParsedTitle {
   const [s, e] = numbered(t);
   if (s) { out.season = +s[1]; out.kind = 'series'; }
   if (e) { out.episode = +e[1]; out.kind = out.kind || 'series'; }
+  // A description that opens with both numbers tells a series, also under a film's mark or an abbreviation nobody knows.
+  const told = isShow(raw, desc) ? undefined : opening(desc);
+  if (told) { out.kind = 'series'; out.season = out.season || told[0]; out.episode = out.episode || told[1]; }
 
   // The name ends where the first season/episode marker starts.
   const cut = [sxe, s, e].filter(Boolean).map((m) => (m as RegExpExecArray).index).sort((a, b) => a - b)[0];
@@ -76,6 +85,29 @@ export function parseTitle(raw: string): ParsedTitle {
   }
   return out;
 }
+
+/** The title without its last word, without its last two and so on, down to `least` words. The browser knows the words of scripts without spaces. */
+export function shorter(title: string, least = 2): string[] {
+  const { Segmenter } = Intl as unknown as { Segmenter?: new (lang?: string, how?: { granularity: string }) => { segment: (s: string) => Iterable<{ index: number; segment: string; isWordLike?: boolean }> } };
+  const ends: number[] = [];
+  if (Segmenter) for (const w of Array.from(new Segmenter(undefined, { granularity: 'word' }).segment(title))) { if (w.isWordLike) ends.push(w.index + w.segment.length); }
+  else title.replace(/[\p{L}\p{N}\p{M}]+/gu, (w, at: number) => { ends.push(at + w.length); return w; });
+  return ends.slice(least - 1, -1).reverse().map((end) => title.slice(0, end));
+}
+
+/**
+ * What to try for a title nobody knows, in rounds: a word less at its end each time, and the same without its first
+ * word. So a mark or an ending in any language goes without anyone having to know it. One word stays only of "Name 1999".
+ */
+export function attempts(title: string, rounds: number): string[][] {
+  const less = (t: string) => { const all = shorter(t), one = /^(\S+)\s+(?:19|20)\d\d$/.exec(t); return all.length || !one ? all : [one[1]]; };
+  const rest = title.replace(/^\S+\s+/, ''), ways = [less(title), rest !== title && /\s/.test(rest) ? [rest].concat(less(rest)) : []];
+  return Array.from({ length: rounds }, (_, i) => ways.map((w) => w[i]).filter(Boolean)).filter((r) => r.length);
+}
+
+/** The year a title had right behind this part of it. */
+export const yearAfter = (title: string, short: string): number | undefined =>
+  +(/^\s+((?:19|20)\d\d)$/.exec(title.slice(title.lastIndexOf(short) + short.length)) || [])[1] || undefined;
 
 /** Lower-case, accent-free, Latin-transliterated form for comparing names across scripts. */
 export function normalize(s: string): string {
@@ -188,12 +220,10 @@ export function peopleHits(names: string[], ev: Evidence): number {
 // TV programmes (news, talk, games) live in TV-guide data, not film databases.
 const SHOW_RE = new RegExp(anyOf(everyWord('show'), 'whole'), 'iu'), SAYS_RE = new RegExp(anyOf(SAYS, 'whole'), 'iu');
 
+const isShow = (title: string, desc: string): boolean => SHOW_RE.test(title) || SHOW_RE.test(desc.split(/[.!?]\s/)[0]) || SAYS_RE.test(desc);
+
 /** Film / series / TV programme, from the guide's own signals; undefined when unclear. */
-export function classify(p: ParsedTitle, title: string, desc?: string): Kind | undefined {
-  if (p.kind) return p.kind;
-  const firstSentence = String(desc || '').split(/[.!?]\s/)[0];
-  return SHOW_RE.test(title) || SHOW_RE.test(firstSentence) || SAYS_RE.test(String(desc || '')) ? 'show' : undefined;
-}
+export const classify = (p: ParsedTitle, title: string, desc = ''): Kind | undefined => p.kind || (isShow(title, desc) ? 'show' : undefined);
 
 // Genre words in guide descriptions and in database genres, per hint.
 const says = (genre: string) => new RegExp(everyGenre(genre).map(literal).join('|'), 'iu');

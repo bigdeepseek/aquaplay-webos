@@ -4,49 +4,73 @@ import { everyWord, literal } from '../../../languages.ts';
 import type { Kind } from '../title.ts';
 import { yearOf, type Candidate, type Details, type Fetch, type Source } from './source.ts';
 
-const SPARQL = 'https://query.wikidata.org/sparql?format=json&query=';
-type Row = Record<string, { value: string } | undefined>;
-const sparql = async (get: Fetch, q: string): Promise<Row[]> =>
-  (((await get(SPARQL + encodeURIComponent(q))) as { results?: { bindings?: Row[] } }).results?.bindings) || [];
-const safeLang = (l: string) => (/^[a-z]{2,3}$/.test(l) ? l : 'en');
-const esc = (s: string) => s.replace(/["\\]/g, ' ').slice(0, 120);
-const byName = (query: string, lang: string) => `SERVICE wikibase:mwapi { bd:serviceParam wikibase:endpoint "www.wikidata.org"; wikibase:api "EntitySearch"; mwapi:search "${esc(query)}"; mwapi:language "${lang}"; mwapi:limit "10". ?item wikibase:apiOutputItem mwapi:item. }`;
-const inLang = (property: string, name: string, lang: string) => `OPTIONAL { ?item ${property} ?${name} FILTER(LANG(?${name}) = "${lang}") }`;
-const articleIn = (name: string, lang: string) => `OPTIONAL { ?${name} schema:about ?item ; schema:isPartOf <https://${lang}.wikipedia.org/> }`;
-const isOne = (types: string[], classes: string[]) => types.some((t) => classes.indexOf(t) >= 0);
-const split = (v?: { value: string }) => (v && v.value ? v.value.split('|').filter(Boolean) : []);
+const API = 'https://www.wikidata.org/w/api.php?format=json&formatversion=2&origin=*&';
+type Text = { value: string };
+interface Claim { rank?: string; mainsnak: { datavalue?: { value: string | { id?: string; time?: string } } } }
+export interface Item {
+  id: string; labels?: Record<string, Text>; descriptions?: Record<string, Text>; aliases?: Record<string, Text[]>;
+  claims?: Record<string, Claim[]>; sitelinks?: Record<string, { title: string }>;
+}
+interface Page { index?: number; revisions?: { slots: { main: { content: string } } }[] }
+interface Answer { error?: { code?: string }; query?: { pages?: Page[] }; entities?: Record<string, Item> }
 
-const toCandidates = (rows: Row[], make: (r: Row, types: string[]) => Candidate): Candidate[] => rows.map((r, pos) => ({ ...make(r, split(r.types)), src: 'wikidata', pos }));
+/** A refusal comes as a normal answer with an error in it: it must not pass for "nothing found". */
+const api = async (get: Fetch, params: Record<string, string>): Promise<Answer> => {
+  const answer = (await get(API + Object.keys(params).map((k) => k + '=' + encodeURIComponent(params[k])).join('&'))) as Answer;
+  if (answer.error) throw new Error('Wikidata: ' + answer.error.code);
+  return answer;
+};
+/** The items a search finds, whole and in its order. One request: Wikidata allows only so many a minute. */
+const find = async (get: Fetch, search: Record<string, string>): Promise<Item[]> =>
+  ((await api(get, { action: 'query', prop: 'revisions', rvprop: 'content', rvslots: 'main', ...search })).query?.pages || [])
+    .sort((a, b) => (a.index || 0) - (b.index || 0)).filter((p) => p.revisions).map((p) => JSON.parse(p.revisions![0].slots.main.content) as Item);
+const byName = (get: Fetch, query: string, lang: string) => find(get, { generator: 'wbsearch', gwbstype: 'item', gwbslimit: '10', gwbslanguage: lang, gwbssearch: query.slice(0, 120) });
+const byImdb = (get: Fetch, imdb: string[]) => find(get, { generator: 'search', gsrlimit: '20', gsrsearch: 'haswbstatement:' + imdb.map((i) => 'P345=' + i).join('|') });
+/** What these items are called in `lang`; those without a name in it are left out. */
+const labelsOf = async (get: Fetch, ids: string[], lang: string): Promise<Record<string, string>> => {
+  const out: Record<string, string> = {};
+  if (!ids.length) return out;
+  const found = (await api(get, { action: 'wbgetentities', props: 'labels', languages: lang, ids: ids.join('|') })).entities || {};
+  for (const id of ids) { const name = found[id]?.labels?.[lang]?.value; if (name) out[id] = name; }
+  return out;
+};
+
+/** An item's values of a property: the preferred ones when it has any, never the deprecated. */
+const values = (item: Item, property: string): string[] => {
+  const all = item.claims?.[property] || [], best = all.filter((c) => c.rank === 'preferred');
+  return (best.length ? best : all.filter((c) => c.rank !== 'deprecated')).map((c) => c.mainsnak.datavalue?.value)
+    .map((v) => (typeof v === 'string' ? v : v?.id || v?.time || '')).filter(Boolean);
+};
+const imdbOf = (item: Item): string | undefined => values(item, 'P345').filter((v) => /^tt\d+$/.test(v))[0];
+const articleIn = (item: Item, lang: string): string | undefined => {
+  const title = item.sitelinks?.[lang + 'wiki']?.title;
+  return title && `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}`;
+};
+const safeLang = (l: string) => (/^[a-z]{2,3}$/.test(l) ? l : 'en');
+const isOne = (types: string[], classes: string[]) => types.some((t) => classes.indexOf(t) >= 0);
 
 // Wikidata "instance of" classes that mean a series rather than a film.
 const SERIES_WORDS = new RegExp(everyWord('series').concat('sitcom', 'show').map(literal).join('|'), 'iu');
 const SERIES_CLASSES = ['Q5398426', 'Q1259759', 'Q581714', 'Q526877', 'Q15416', 'Q21191270', 'Q7724161', 'Q63952888'];
 
-/** One query: Wikidata items found by name in `lang` that carry an IMDb title id. */
+/** Items found by name in `lang` that carry an IMDb title id. */
 async function wikidataSearch(get: Fetch, query: string, lang: string): Promise<Candidate[]> {
   const L = safeLang(lang);
-  const rows = await sparql(get, `SELECT ?item ?imdb ?label ?desc (MIN(?d) AS ?date) (GROUP_CONCAT(DISTINCT STRAFTER(STR(?t), "entity/"); separator="|") AS ?types) WHERE {
-    ${byName(query, L)}
-    ?item wdt:P345 ?imdb FILTER(STRSTARTS(?imdb, "tt"))
-    OPTIONAL { ?item wdt:P31 ?t } OPTIONAL { ?item wdt:P577 ?d }
-    ${inLang('rdfs:label', 'label', L)} ${inLang('schema:description', 'desc', L)}
-  } GROUP BY ?item ?imdb ?label ?desc LIMIT 10`);
-  return toCandidates(rows, (r, types) => {
-    const series = isOne(types, SERIES_CLASSES) || SERIES_WORDS.test(r.desc?.value || '');
-    return { imdb: r.imdb!.value, name: r.label?.value || query, year: yearOf(r.date?.value), kind: (series ? 'series' : 'movie') as Kind };
+  return (await byName(get, query, L)).filter(imdbOf).map((item, pos) => {
+    const series = isOne(values(item, 'P31'), SERIES_CLASSES) || SERIES_WORDS.test(item.descriptions?.[L]?.value || '');
+    return { imdb: imdbOf(item)!, name: item.labels?.[L]?.value || query, year: yearOf(values(item, 'P577').sort()[0]), kind: (series ? 'series' : 'movie') as Kind, src: 'wikidata', pos };
   });
 }
 
 /** Every name Wikidata knows for these IMDb ids in `langs` (titles, short and unofficial names), and how well known each is. */
 export async function wikidataNames(get: Fetch, ids: string[], langs: string[]): Promise<Record<string, { names: string[]; known: number }>> {
-  const tt = ids.filter((i) => /^tt\d+$/.test(i));
-  if (!tt.length) return {};
-  const rows = await sparql(get, `SELECT ?imdb (SAMPLE(?l) AS ?known) (GROUP_CONCAT(DISTINCT ?n; separator="|") AS ?names) WHERE {
-    VALUES ?imdb { ${tt.map((i) => `"${i}"`).join(' ')} } ?item wdt:P345 ?imdb ; wikibase:sitelinks ?l .
-    OPTIONAL { ?item rdfs:label|skos:altLabel ?n FILTER(LANG(?n) IN (${langs.map((l) => `"${l}"`).join(',')})) }
-  } GROUP BY ?imdb`);
-  const out: Record<string, { names: string[]; known: number }> = {};
-  for (const r of rows) out[r.imdb!.value] = { names: split(r.names), known: Number(r.known?.value) || 0 };
+  const tt = ids.filter((i) => /^tt\d+$/.test(i)), out: Record<string, { names: string[]; known: number }> = {};
+  if (!tt.length) return out;
+  for (const item of await byImdb(get, tt)) {
+    const names = langs.flatMap((l) => [item.labels?.[l]].concat(item.aliases?.[l] || [])).map((n) => n?.value || '').filter(Boolean);
+    const known = Object.keys(item.sitelinks || {}).length;
+    for (const id of values(item, 'P345')) if (!out[id] || out[id].known < known) out[id] = { names, known };
+  }
   return out;
 }
 
@@ -57,28 +81,26 @@ const summary = async (get: Fetch, article = ''): Promise<(Summary & { lang: str
   return m ? { ...((await get(`https://${m[1]}.wikipedia.org/api/rest_v1/page/summary/${m[2]}`)) as Summary), lang: m[1] } : undefined;
 };
 
+/** How Wikipedia's articles in `lang` open that have these very words in them. */
+export async function openings(get: Fetch, words: string, lang: string): Promise<string[]> {
+  const found = (await get(`https://${safeLang(lang)}.wikipedia.org/w/api.php?format=json&formatversion=2&origin=*&action=query&generator=search&gsrlimit=3&prop=extracts&exintro=1&explaintext=1&exchars=300&gsrsearch=${encodeURIComponent(`"${words}"`)}`)) as { query?: { pages?: { extract?: string }[] } };
+  return (found.query?.pages || []).map((p) => p.extract || '');
+}
+
 export type Localized = Partial<Details> & { wikidata?: string };
-/** One query + one Wikipedia call: title, genres, director, cast and plot in `lang` (English as fallback). */
+/** Title, genres, director, cast and plot in `lang` (English as fallback). */
 export async function wikiLocalized(get: Fetch, imdb: string, lang: string): Promise<Localized> {
   if (!/^tt\d+$/.test(imdb)) return {};
   const L = safeLang(lang);
-  const labelled = (v: string, p: string) => `OPTIONAL { ?item wdt:${p} ?${v} . ?${v} rdfs:label ?${v}L FILTER(LANG(?${v}L) = "${L}") }`;
-  const rows = await sparql(get, `SELECT ?item ?label ?enlabel ?article ?enarticle
-    (GROUP_CONCAT(DISTINCT ?gL; separator="|") AS ?genres) (GROUP_CONCAT(DISTINCT ?dL; separator="|") AS ?dirs) (GROUP_CONCAT(DISTINCT ?cL; separator="|") AS ?cast) WHERE {
-    ?item wdt:P345 "${imdb}" .
-    ${inLang('rdfs:label', 'label', L)} ${inLang('rdfs:label', 'enlabel', 'en')}
-    ${articleIn('article', L)} ${articleIn('enarticle', 'en')}
-    ${labelled('g', 'P136')} ${labelled('d', 'P57')} ${labelled('c', 'P161')}
-  } GROUP BY ?item ?label ?enlabel ?article ?enarticle LIMIT 1`);
-  const r = rows[0];
-  if (!r) return {};
-  const out: Localized = {
-    wikidata: r.item?.value.split('/').pop(),
-    name: r.label?.value || r.enlabel?.value,
-    genres: split(r.genres).slice(0, 4), director: split(r.dirs).slice(0, 2), cast: split(r.cast).slice(0, 6),
-  };
-  const article = r.article?.value || (L !== 'en' ? '' : r.enarticle?.value) || '';
-  const s = await summary(get, article).catch(() => undefined);
+  const item = (await byImdb(get, [imdb]))[0];
+  if (!item) return {};
+  const genres = values(item, 'P136').slice(0, 10), director = values(item, 'P57').slice(0, 5), cast = values(item, 'P161').slice(0, 20);
+  const [label, s] = await Promise.all([
+    labelsOf(get, genres.concat(director, cast).filter((x, i, a) => a.indexOf(x) === i), L),
+    summary(get, articleIn(item, L)).catch(() => undefined),
+  ]);
+  const labels = (ids: string[], most: number) => ids.map((id) => label[id]).filter(Boolean).slice(0, most);
+  const out: Localized = { wikidata: item.id, name: item.labels?.[L]?.value || item.labels?.en?.value, genres: labels(genres, 4), director: labels(director, 2), cast: labels(cast, 6) };
   if (s && s.extract) { out.plot = s.extract; out.plotLang = s.lang; }
   return out;
 }
@@ -86,26 +108,16 @@ export async function wikiLocalized(get: Fetch, imdb: string, lang: string): Pro
 // Wikidata classes of TV programmes (programme, news, talk show, game show, reality etc.).
 const SHOW_CLASSES = ['Q15416', 'Q1358344', 'Q622812', 'Q1186616', 'Q182415', 'Q2297927', 'Q7725310', 'Q24634210'];
 
-/** One query: TV programmes (and works) by name in `lang`, IMDb id not required. */
+const commons = (file?: string) => (file ? `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(file)}?width=500` : undefined);
+/** TV programmes (and works) by name in `lang`, IMDb id not required. */
 async function wikidataShows(get: Fetch, query: string, lang: string): Promise<Candidate[]> {
-  const L = safeLang(lang);
-  const rows = await sparql(get, `SELECT ?item ?label ?desc ?img ?logo ?article ?imdb (GROUP_CONCAT(DISTINCT STRAFTER(STR(?cls), "entity/"); separator="|") AS ?types) WHERE {
-    ${byName(query, L)}
-    ?item wdt:P31 ?cls . VALUES ?cls { ${SHOW_CLASSES.concat(SERIES_CLASSES).map((c) => 'wd:' + c).join(' ')} }
-    ${inLang('rdfs:label', 'label', L)} ${inLang('schema:description', 'desc', L)}
-    OPTIONAL { ?item wdt:P18 ?img } OPTIONAL { ?item wdt:P154 ?logo }
-    OPTIONAL { ?item wdt:P345 ?imdb FILTER(STRSTARTS(?imdb, "tt")) }
-    ${articleIn('article', L)}
-  } GROUP BY ?item ?label ?desc ?img ?logo ?article ?imdb LIMIT 10`);
-  return toCandidates(rows, (r, types) => {
-    const show = isOne(types, SHOW_CLASSES);
-    const commons = (v?: { value: string }) => (v && v.value ? v.value.replace(/^http:/, 'https:') + '?width=500' : undefined);
+  const L = safeLang(lang), known = SHOW_CLASSES.concat(SERIES_CLASSES);
+  return (await byName(get, query, L)).filter((item) => isOne(values(item, 'P31'), known)).map((item, pos) => {
     // With an IMDb id, the image service Cinemeta uses (metahub) has a proper poster and background.
-    const tt = r.imdb?.value;
-    return { imdb: 'wd:' + r.item!.value.split('/').pop(), name: r.label?.value || query, kind: (show ? 'show' : 'series') as Kind,
-      poster: tt ? `https://images.metahub.space/poster/medium/${tt}/img` : undefined, background: tt ? `https://images.metahub.space/background/medium/${tt}/img` : undefined,
-      logo: commons(r.logo), photo: commons(r.img),
-      article: r.article?.value, about: r.desc?.value };
+    const tt = imdbOf(item), picture = (what: string) => (tt ? `https://images.metahub.space/${what}/medium/${tt}/img` : undefined);
+    return { imdb: 'wd:' + item.id, name: item.labels?.[L]?.value || query, kind: (isOne(values(item, 'P31'), SHOW_CLASSES) ? 'show' : 'series') as Kind, src: 'wikidata', pos,
+      poster: picture('poster'), background: picture('background'), logo: commons(values(item, 'P154')[0]), photo: commons(values(item, 'P18')[0]),
+      article: articleIn(item, L), about: item.descriptions?.[L]?.value };
   });
 }
 

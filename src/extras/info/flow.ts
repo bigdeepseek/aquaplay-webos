@@ -8,7 +8,6 @@ export interface View {
   step: Step;
   full: boolean;        // opened over AquaPlay's own full-screen panel, which is the small step there
   button: Button;       // the button on screen; OK presses it
-  asks: boolean;        // that button looks the whole text up in the databases
   loaded: boolean;      // the card is there; false while anything is being looked up
   many: boolean;        // other matches to choose from
 }
@@ -30,20 +29,14 @@ export function onKey(code: number, v: View): Action {
   return 'none';
 }
 
-/** OK presses the button; without one it closes. */
+/** What Info does when it is held: looks again wherever that is possible, as the red key does. null: a long press is a press. */
+export const onInfoHeld = (v: View): Action | null => (onKey(KEY.red, v) === 'refresh' ? 'refresh' : null);
+
+/** OK presses the button, which only ever shows more or less; without one it closes. Going online is Info's job. */
 export function onOk(v: View): Action {
   if (!v.button) return 'close';
   if (v.step === 'card' && !v.loaded) return 'none';
-  if (v.asks) return 'search';
   if (v.step === 'small') return 'big';
   if (v.step === 'big') return v.full ? 'close' : 'small';
   return v.step === 'card' ? 'detail' : 'card';
 }
-
-/**
- * The big panel's button depends on the text alone, never on the key that opened it or on how a search
- * ended: if the small panel had a button, this one has too. `cut`: the small panel could not show it all.
- * `short`: the guide sent it shortened. `ended`: a search for this programme ended without a card; it stays
- * so until the panel closes, so the button changes once at most and never back.
- */
-export const bigButton = (cut: boolean, short: boolean, ended: boolean): Button => (cut ? 'less' : short ? (ended ? 'less' : 'more') : '');

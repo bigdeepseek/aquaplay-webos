@@ -16,7 +16,7 @@ export interface Aqua {
   Keys?: { act?: (action: string) => void; nothingOver?: () => boolean; holdOk?: () => void };
   Player?: { isPlaying: () => boolean };
   Store?: {
-    settings?: () => { dpad?: { okHold?: string }; freezeReload?: number }; activeProfile?: () => { id: string } | null;
+    settings?: () => { dpad?: { okHold?: string }; freezeReload?: number; descScroll?: string }; activeProfile?: () => { id: string } | null;
     needsPin?: (profile: string, ch: Channel) => boolean; resetSettings?: () => void; factoryReset?: () => void;
   };
   U?: { noPointer?: boolean; isAdult?: (c: Channel) => boolean; zapOn?: () => boolean; hhmm?: (d: Date) => string; timeSpan?: (s: number, e: number) => string; dateLabel?: (d: Date, style: string) => string };
@@ -25,7 +25,7 @@ export type AquaWindow = Window & Aqua;
 
 /** Names in AquaPlay's code and styles that the bridge relies on; the build fails when a release drops one. */
 export const CONTRACT = ['webapis.avplay', 'AQUAPLAY_UPDATE', 'DOMContentLoaded', 'Crash=', 'bye=',
-  'factoryReset=', 'resetSettings=', 'refreshPlaylist=', 'needsPin=', 'activeProfile=', 'freezeReload', 'okHold',
+  'factoryReset=', 'resetSettings=', 'refreshPlaylist=', 'needsPin=', 'activeProfile=', 'freezeReload', 'okHold', 'descScroll',
   'nowNext=', 'episode=', 'playingChannel=', 'isFullscreen=', '_hideOsd=', '.act=function', 'nothingOver=', 'holdOk=',
   'noPointer=', 'isAdult=', 'zapOn=', 'hhmm=', 'timeSpan=', 'dateLabel=', 'setSleep=', 'sleepMinutes=', 'isPlaying=',
   'epg-row', 'ch-row', 'ch-what', 'playing-full', 'pi-next', 'pi-meta', 'with-pause', 'osd-quality', 'osd-over', 'osd-back', 'stall-warn'];

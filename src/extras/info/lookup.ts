@@ -1,26 +1,39 @@
 // Guide title to ranked candidates to localized details. Caches both steps so the
 // same programme is looked up once.
 import { forget, KEPT, safe } from '../../aquaplay.ts';
-import { GENRE_RE, genreFromText, classify, evidence, misspelt, nameLangs, nameScore, normalize, parseTitle, peopleHits, slip, titleLang, type Evidence, type ParsedTitle } from './title.ts';
-import { ownerOf, PROGRAMMES, WORKS } from './sources/index.ts';
+import { attempts, yearAfter, GENRE_RE, genreFromText, classify, evidence, misspelt, nameLangs, nameScore, normalize, parseTitle, peopleHits, shorter, slip, titleLang, type Evidence, type ParsedTitle } from './title.ts';
+import { ANYTHING, ownerOf, PROGRAMMES, WORKS } from './sources/index.ts';
 import { blank, NO_FACTS, type Candidate, type Details, type Facts, type Fetch, type Source } from './sources/source.ts';
-import { wikidataNames } from './sources/wikidata.ts';
+import { openings, wikidataNames } from './sources/wikidata.ts';
+import type { Try } from './parts.ts';
 
 export interface Ranked extends Candidate { score: number; sure: boolean }
 
 const SURE = 0.7;      // confident match
+const SHORTER = 4;     // rounds of taking words off a title nobody knows, at most
 const KEEP = -0.2;            // still worth offering as an alternative (same name, weaker evidence)
 
 // Written without spaces, a longer name merely containing the title looks alike ("news" and "news woman").
 const SPACELESS = /[\u3040-\u30ff\u3400-\u9fff]/;
 
+/** One work under the ids of two services: the same year and name, or any shared name when the kind agrees too. */
+function sameWork(a: Candidate, b: Candidate): boolean {
+  if ((a.year || '') !== (b.year || '')) return false;
+  if (normalize(a.name) === normalize(b.name)) return true;
+  const one = names(a).map(normalize);
+  return !!a.year && a.kind === b.kind && /^tt/.test(a.imdb) !== /^tt/.test(b.imdb) && names(b).some((n) => one.indexOf(normalize(n)) >= 0);
+}
+
 /** Name match (all words), Cinemeta's own top hit (it knows alternate titles), year and type. */
 export function rank(cands: Candidate[], p: ParsedTitle, ev?: Evidence, facts: Record<string, Facts> = {}): Ranked[] {
   const seen: Record<string, Ranked> = {};
+  // One word in front of a title whose kind is unknown ("Rowing: A - B") names a subject, not a work: never enough alone.
+  const subject = (q: string) => !p.kind && p.fallbacks.indexOf(q) >= 0 && !/\s/.test(q) && !SPACELESS.test(q);
   for (const c of cands) {
     const all = names(c), best = (q: string) => Math.max(...all.map((n) => { const s = nameScore(n, q); return s < 0.9 && SPACELESS.test(q) ? s / 2 : s; }));
-    let score = Math.max(best(p.query), ...p.fallbacks.map((f) => best(f) - 0.05));
-    if (score < SURE && all.some((n) => misspelt(n, p.query))) score = SURE + 0.02;
+    const trust = (q: string) => (subject(q) ? Math.min(best(q), 0.5) : best(q));
+    let score = Math.max(trust(p.query), ...p.fallbacks.map((f) => trust(f) - 0.05));
+    if (score < SURE && !subject(p.query) && all.some((n) => misspelt(n, p.query))) score = SURE + 0.02;
     if (c.known && score >= SURE) score += Math.min(0.12, Math.log10(c.known + 1) * 0.06);   // of two works with one name, the better known
     if (c.src === 'cinemeta' && c.pos === 0) score = Math.max(score, 0.5);
     const year = p.year || (ev && c.year && ev.years.indexOf(c.year) >= 0 ? c.year : undefined);
@@ -40,19 +53,19 @@ export function rank(cands: Candidate[], p: ParsedTitle, ev?: Evidence, facts: R
     const prev = seen[c.imdb];
     if (!prev || prev.score < score) seen[c.imdb] = { ...c, poster: c.poster || prev?.poster, score, sure: score >= SURE };
   }
-  const byTitle: Record<string, Ranked> = {};
-  for (const r of Object.keys(seen).map((k) => seen[k])) {
-    const t = normalize(r.name) + '|' + (r.year || '');
-    const o = byTitle[t];
-    if (!o || r.score > o.score || (r.score === o.score && r.src === 'tmdb')) byTitle[t] = o && !r.poster ? { ...r, poster: o.poster } : r;
+  const out: Ranked[] = [];
+  for (const r of Object.keys(seen).map((k) => seen[k]).filter((c) => c.score > KEEP).sort((a, b) => b.score - a.score)) {
+    const i = out.findIndex((o) => sameWork(o, r)), o = out[i];
+    if (!o) out.push(r);
+    else out[i] = { ...(o.score === r.score && r.src === 'tmdb' && normalize(o.name) === normalize(r.name) ? r : o), poster: o.poster || r.poster };
   }
-  return Object.keys(byTitle).map((k) => byTitle[k]).filter((c) => c.score > KEEP).sort((a, b) => b.score - a.score);
+  return out;
 }
 
 // Small and bounded: 50 entries in memory, 150 on disk, each kept 7 days.
 const MEMO_MAX = 50, DISK_MAX = 150, TTL = 7 * 864e5;
 const MEMO = new Map<string, unknown>();
-export const CACHE_KEY = KEPT.cache + 'v12';
+export const CACHE_KEY = KEPT.cache + 'v13';
 
 /** A card that adds nothing beyond the guide (no picture, no real description) is noise, not a match. */
 export function adds(d: Details, pictureLoads = !!d.poster): boolean {
@@ -99,11 +112,12 @@ const ask = (s: Source, ...query: Parameters<Source['search']>): Promise<Candida
 
 interface Found { parsed: ParsedTitle; list: Ranked[]; similar: Ranked[] }
 
-export async function findCandidates(getRaw: Fetch, rawTitle: string, lang: string, desc?: string, fresh = false): Promise<Found> {
+/** `trying` hears every try as it happens. */
+export async function findCandidates(getRaw: Fetch, rawTitle: string, lang: string, desc?: string, fresh = false, trying: (t: Try) => void = () => {}): Promise<Found> {
   // A failed request is not "no results": it must not be cached, or a retry would find nothing for a week.
   let failed = false;
   const get: Fetch = (url) => getRaw(url).catch((e) => { failed = true; throw e; });
-  const parsed = parseTitle(rawTitle);
+  const parsed = parseTitle(rawTitle, desc);
   parsed.kind = classify(parsed, rawTitle, desc);
   parsed.genre = parsed.genre || genreFromText(String(desc || ''));
   const ev = evidence(desc);
@@ -126,13 +140,14 @@ export async function findCandidates(getRaw: Fetch, rawTitle: string, lang: stri
   };
   /** One round of services for one query; what they find joins the pool. */
   const search = async (round: Source[], q: string, more: boolean, kind?: ParsedTitle['kind']): Promise<Candidate[]> => {
+    trying({ title: parsed.query, part: q, loose: round === ANYTHING });
     const found = (await Promise.all(round.map((s) => ask(s, get, q, inLang, kind)))).flat();
     if (more) await Promise.all([fetchFacts(found), fetchNames(found)]);
     pool.push(...found);
     return found;
   };
   const queries = [parsed.query].concat(parsed.fallbacks).filter((q) => q && q.length > 1);
-  let list: Ranked[] = [];
+  let list: Ranked[] = [], lone: Candidate[] = [];
   if (parsed.kind === 'show') {
     // TV programmes: Wikipedia/Wikidata first, then IMDb/TMDB series. Films are ranked down, not removed,
     // so a same-named film can still be offered as similar.
@@ -149,15 +164,25 @@ export async function findCandidates(getRaw: Fetch, rawTitle: string, lang: stri
   } else {
     for (const q of queries) for (const round of WORKS) {
       if (isSure(list)) break;
-      await search(round, q, true, parsed.kind);
+      const found = await search(round, q, true, parsed.kind);
+      if (q === parsed.query && round === WORKS[0]) lone = found.filter((c) => c.src === 'cinemeta');
       list = rank(pool, { ...parsed, query: q }, ev, facts);
     }
+  }
+  // Some guides mark a series as a film, and its second season "Title 2". Believed only when the description agrees.
+  const numbered = /^(.*\D)\s+\d{1,2}$/.exec(parsed.query);
+  if (!isSure(list) && (parsed.kind === 'movie' || (!parsed.kind && numbered)) && (ev.years.length || ev.words.length)) {
+    const series: ParsedTitle = { ...parsed, kind: 'series', query: numbered ? numbered[1] : parsed.query, fallbacks: [] };
+    const found = (await search(WORKS[0], series.query, true, 'series')).filter((c) => c.kind === 'series');
+    const agrees = (c: Candidate) => (!!c.year && ev.years.indexOf(c.year) >= 0) || peopleHits((facts[c.imdb] || NO_FACTS).people, ev) > 0;
+    const right = rank(found, series, ev, facts).filter((c) => c.sure && agrees(c));
+    if (right.length) list = right;
   }
   // Not a single answer from any service: a badly misspelt title. Its first word is corrected from the
   // names of works that have it, and the result is only ever offered, never claimed.
   let guess: Ranked[] = [];
   const [first, second] = parsed.query.split(' ');
-  if (!pool.length && parsed.kind !== 'show' && second && first.length >= 6) {
+  if (!pool.length && parsed.kind !== 'show' && second && first.length >= 6 && !yearAfter(parsed.query, first)) {
     const near = await search([WORKS[0][0]], first, true, parsed.kind);
     const right = near.flatMap(names).flatMap((n) => n.split(/[^\p{L}\p{N}]+/u)).filter((w) => slip(normalize(w), normalize(first)))[0];
     for (const q of right ? [`${right} ${second}`, right] : []) {
@@ -166,10 +191,39 @@ export async function findCandidates(getRaw: Fetch, rawTitle: string, lang: stri
     }
     pool.length = 0;
   }
-  const sure = isSure(list) ? list.slice(0, 8) : [];
+  let sure = isSure(list) ? list.slice(0, 8) : [];
   // Nothing confident: offer only near-identical names, any kind, for the viewer to judge (never a confident claim).
-  const similar = sure.length ? [] : rank(pool, { ...parsed, kind: undefined }, ev, facts)
+  let similar = sure.length ? [] : rank(pool, { ...parsed, kind: undefined }, ev, facts)
     .filter((c) => names(c).some((n) => nameScore(n, parsed.query) >= 0.85)).concat(guess).slice(0, 6).map((c) => ({ ...c, sure: false }));
+  // Cinemeta's only answer to the whole title, under a name nothing ties to it: it can be the original of a local one.
+  // Claimed when Wikipedia opens an article with this title and the year of the work, else offered.
+  if (lone.length !== 1 || !/\s/.test(parsed.query) || (parsed.year && Math.abs((lone[0].year || 0) - parsed.year) > 1)) lone = [];
+  if (!sure.length && !similar.length && lone.length) {
+    const told = (text: string) => ` ${normalize(text)} `.indexOf(` ${normalize(parsed.query)} `) >= 0 && evidence(text).years.indexOf(lone[0].year!) >= 0;
+    if ((await openings(get, parsed.query, inLang).catch(() => [])).some(told)) sure = [{ ...lone[0], score: SURE, sure: true }];
+  }
+  // Still nothing: the title may start or end with the guide's own words. What has the rest as its name is offered,
+  // by any of its names: a service can know the local one and still answer with the original.
+  // It is claimed only when a year stood behind the name and is the work's own: "Name 1999". One word needs that year.
+  if (!sure.length && !similar.length && parsed.kind !== 'show') for (const round of attempts(parsed.query, SHORTER)) {
+    similar = (await Promise.all(round.map(async (q) => {
+      const year = yearAfter(parsed.query, q), whole = parsed.query.indexOf(q) === 0;
+      return rank(await search(WORKS[0], q, true), { ...parsed, query: q, fallbacks: [], year: year || parsed.year, kind: parsed.kind && year ? parsed.kind : undefined }, ev, facts)
+        .filter((c) => names(c).some((n) => nameScore(n, q) >= 0.95) && (/\s/.test(q) || !year || Math.abs((c.year || 0) - year) <= 1))
+        .map((c) => ({ ...c, sure: c.sure && whole && !!year && c.year === year }));
+    }))).flat().filter((c, n, all) => all.findIndex((x) => x.imdb === c.imdb) === n).slice(0, 6);
+    if (isSure(similar)) { sure = similar; similar = []; break; }
+    if (similar.length) break;
+  }
+  // Something rather than nothing: a word less each time until the service knows anything. Unchecked, so only offered:
+  // the same name first, then Cinemeta's only answer, then the rest.
+  if (!sure.length && !similar.length && parsed.kind !== 'show') for (const q of [parsed.query].concat(shorter(parsed.query, 1))) {
+    if (q.length < 3 && !SPACELESS.test(q)) break;
+    similar = (await search(ANYTHING, q, false)).map((c) => ({ ...c, score: nameScore(c.name, parsed.query), sure: false })).sort((a, b) => b.score - a.score || a.pos! - b.pos!);
+    const same = similar.filter((c) => c.score >= 0.95);
+    similar = same.concat(lone.map((c) => ({ ...c, score: 0, sure: false })), similar.filter((c) => same.indexOf(c) < 0)).slice(0, 6);
+    if (similar.length) break;
+  }
   if (!sure.length && !similar.length && failed) throw new Error('lookup service unreachable');
   if (sure.length) cachePut(key, sure);        // only confident results are kept
   return { parsed, list: sure, similar };

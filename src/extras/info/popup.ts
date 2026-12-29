@@ -7,12 +7,13 @@ import type { GuideView } from './programme.ts';
 import type { Details } from './sources/source.ts';
 import type { ParsedTitle } from './title.ts';
 import type { Ranked } from './lookup.ts';
-import { cssUrl, el, expandButton, fitPicture, labelButton, setStatus, TextBox, thumb } from './parts.ts';
-import { ownWord, shortened } from './texts.ts';
+import { cssUrl, el, expandButton, fitPicture, setStatus, TextBox, thumb, showTry, type Try } from './parts.ts';
+import { BAR_LAYER, SCROLLBAR } from './scroll.ts';
+import { inWords, keyHint } from './texts.ts';
 
 type Tr = (s: string, vars?: Vars) => string;
 
-const CSS = `
+const CSS = SCROLLBAR + `
 #webos-info{position:absolute;left:0;top:0;width:1920px;height:1080px;z-index:9000;background:rgba(0,0,0,.82);font-family:inherit;color:var(--text,#f2f2f4)}
 #webos-info.wi-panel{background:transparent}
 #webos-info.wi-panel .prog-info{z-index:9001}
@@ -42,7 +43,7 @@ const CSS = `
 #webos-info .wi-body.has-strip{bottom:240px;padding-bottom:4px}
 #webos-info .wi-people.clamp .wi-line{white-space:nowrap;overflow:hidden}
 #webos-info .wi-main>.wi-plot.scroll{flex:0 1 auto;min-height:0}
-#webos-info .cut-y{-webkit-mask-image:linear-gradient(#000 calc(100% - 2.2em),transparent);mask-image:linear-gradient(#000 calc(100% - 2.2em),transparent)}
+#webos-info .cut-y{-webkit-mask:${BAR_LAYER},linear-gradient(#000 calc(100% - 2.2em),transparent);mask:${BAR_LAYER},linear-gradient(#000 calc(100% - 2.2em),transparent)}
 #webos-info .cut-x{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 5em),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 5em),transparent)}
 #webos-info .wi-more{align-self:flex-start;flex:none;margin:16px 0 0;padding:10px 26px;font-size:calc(24px * var(--zr,1));line-height:1.3;font-weight:600;border:2px solid var(--accent,#3fd8ff);background:var(--accent-mid,rgba(63,216,255,.45));color:#fff}
 #webos-info .wi-more::after{content:'';display:inline-block;width:.42em;height:.42em;margin-left:.7em;border:solid currentColor;border-width:0 .13em .13em 0;transform:translateY(-.18em) rotate(45deg)}
@@ -56,7 +57,9 @@ const CSS = `
 #webos-info.center .wi-act{min-height:calc(62px * var(--zr,1))}
 #webos-info .wi-act .wi-more{margin:0}
 #webos-info .wi-note{flex:1;margin-left:24px;text-align:right;line-height:1.3;color:var(--accent,#3fd8ff);font-size:calc(22px * var(--zr,1))}
-#webos-info .wi-end{flex:none;margin-top:10px;font-size:calc(22px * var(--zr,1));color:var(--text-dim,#8e8e96)}
+#webos-info .wi-off{opacity:.45;text-decoration:line-through}
+#webos-info .wi-on{font-weight:600}
+#webos-info .wi-loose{color:#ffb347}
 #webos-info:not(.wi-busy) .wi-progress{display:none}
 #webos-info .wi-progress{position:absolute;left:0;right:0;top:0;height:5px;overflow:hidden;border-radius:18px 18px 0 0;pointer-events:none}
 #webos-info .wi-progress::before{content:'';position:absolute;top:0;bottom:0;left:0;width:30%;background:var(--accent,#3fd8ff);box-shadow:0 0 12px var(--accent,#3fd8ff);-webkit-animation:wi-slide 1.1s ease-in-out infinite !important;animation:wi-slide 1.1s ease-in-out infinite !important}
@@ -73,22 +76,22 @@ export class InfoPopup {
   private fit: () => void = () => {};
   private text: TextBox | null = null;
   /** Writes a search's state into the big panel; null when that is not what is open. */
-  update: ((button: Button, note: string, busy: boolean) => void) | null = null;
+  update: ((note: string, busy: boolean) => void) | null = null;
+  /** Shows what a running search asks for. */
+  trying: ((t: Try) => void) | null = null;
   /** Marks which match is chosen, being fetched or out of reach; null when no card is open. */
   choose: ((index: number, note: string, busy: boolean) => void) | null = null;
   /** The button on screen; OK presses it. */
   button: Button = '';
-  /** The guide sent this text shortened: the button looks the whole one up. */
-  asks = false;
   /** The small panel could not show the whole text. */
   cut = false;
   constructor(tr: Tr, lang: string, onOk: () => void = () => {}) { this.tr = tr; this.lang = lang; this.onOk = onOk; }
 
   t(s: string, vars?: Vars): string {
-    return ownWord(this.lang, s) || this.tr(s, vars) || s;
+    return inWords(this.lang, (w) => this.tr(w, vars), s);
   }
   /** What a key does, for the line of hints. */
-  private hint(key: string, does: string): string { return `${this.t(key)}: ${this.t(does).toLocaleLowerCase(this.lang)}`; }
+  private hint(key: string, does: string): string { return keyHint(this.lang, this.tr, key, does); }
   private scrolls(): string { return '▲▼ ' + this.t('scroll'); }
 
   get open(): boolean { return !!this.root; }
@@ -119,8 +122,8 @@ export class InfoPopup {
   }
 
   private meta(d: Details): HTMLElement {
-    const mins = /^(\d+)\s*min/i.exec(d.runtime || '');
-    const bits = [d.year, d.genres.slice(0, 3).join(', '), mins ? `${mins[1]} ${this.t('min')}` : d.runtime].filter(Boolean);
+    const mins = /^(?:(\d+)\s*h\s*)?(\d+)\s*min/i.exec(d.runtime || '');
+    const bits = [d.year, d.genres.slice(0, 3).join(', '), mins ? `${+(mins[1] || 0) * 60 + +mins[2]} ${this.t('min')}` : d.runtime].filter(Boolean);
     const meta = el('div', 'wi-meta', bits.join('  ·  '));
     if (d.rating) meta.append(bits.length ? '  ·  ' : '', el('b', '', '★ ' + d.rating));
     return meta;
@@ -160,14 +163,18 @@ export class InfoPopup {
     if (d.originalName && d.originalName !== d.name) main.appendChild(el('div', 'wi-orig', d.originalName));
     main.appendChild(this.meta(d));
     if (d.plot) {
-      this.text = new TextBox('wi-plot ' + (detail ? 'scroll' : 'clamp'), d.plot, this.t('The text ends here'));
+      this.text = new TextBox('wi-plot ' + (detail ? 'scroll' : 'clamp'), d.plot);
       if (d.machine) this.text.box.appendChild(el('span', 'wi-machine', `  (${this.t('Machine translation')})`));
       main.appendChild(this.text.box);
     }
     const people = this.people(d, detail), more = expandButton(this.lang, detail, this.onOk);
     main.append(people, more);
     const strip = strips ? this.strip(list, index) : null;
-    if (strip) { body.classList.add('has-strip'); card.appendChild(strip); }
+    if (strip) {
+      card.appendChild(strip);
+      const a = strip.getBoundingClientRect(), b = main.getBoundingClientRect();
+      if (a.right > b.left && a.left < b.right) body.classList.add('has-strip');      // a few fit under the poster: the text keeps its room
+    }
     const foot = el('div', 'wi-foot'), left = el('span'), right = el('span');
     foot.append(left, right);
     card.append(foot, el('div', 'wi-progress'));
@@ -183,11 +190,12 @@ export class InfoPopup {
         setStatus(left, others(i) + (note || this.t('Other matches')), busy);
         this.root!.classList.toggle('wi-busy', busy);
       });
-      const keys = detail ? [list.length > 1 ? this.hint('Back', 'matches') : this.t('Back'), 'Info: ' + this.t('TV guide')]
-        : [!this.button && this.hint('OK', 'Close'), this.hint('Red', 'refresh')];
+      const keys = detail ? [`${this.t('Info')}: ${this.t('TV guide')}`]
+        : [!this.button && this.hint('OK', 'Close'), this.hint('Hold Info', 'refresh')];
       right.textContent = `${keys.filter(Boolean).join('   ·   ')}   ·   ${d.source.join(' · ')}`;
     };
     this.fit();
+    if (text) text.move();
   }
 
   /**
@@ -198,7 +206,7 @@ export class InfoPopup {
     const lines = Array.from(people.children), plot = text && text.box, over = () => main.scrollHeight > main.clientHeight + 2;
     more.style.display = 'none'; people.style.display = ''; people.classList.remove('clamp');
     lines.forEach((l) => l.classList.remove('cut-x'));
-    if (plot) { plot.style.maxHeight = ''; plot.classList.remove('cut-y'); }
+    if (plot) { plot.style.maxHeight = ''; plot.classList.remove('cut-y', 'webos-bar'); }
     if (!over()) return false;
     more.style.display = ''; people.classList.add('clamp');
     for (let n = 14; plot && n >= 2; n--) { plot.style.maxHeight = n * 1.45 + 'em'; if (!over()) break; }
@@ -211,9 +219,10 @@ export class InfoPopup {
   /**
    * The guide's own text in AquaPlay's own programme panel: its markup and classes, filled the
    * way AquaPlay fills it (episode, time, progress, time left, "Next"), so the two look the same.
+   * `less`: the big one shows what the small one could not, and OK goes back to that.
    */
-  guide(p: GuideView, place: 'left' | 'right' | 'center', back = false): void {
-    const center = place === 'center', short = !!shortened(p.desc);
+  guide(p: GuideView, place: 'left' | 'right' | 'center', less = false): void {
+    const center = place === 'center';
     const aside = this.frame('wi-panel' + (place === 'right' ? '' : ' ' + place), 'aside', 'prog-info');
     const head = el('div', 'pi-head'), heads = el('div', 'pi-heads'), title = el('div', 'pi-title', p.title), logo = el('span', 'pi-logo' + (p.logo ? '' : ' blank'));
     title.setAttribute('dir', 'auto');
@@ -229,31 +238,30 @@ export class InfoPopup {
       meta.append(el('span', 'pi-time', p.time), bar, el('span', 'pi-left', p.left || ''));
       aside.appendChild(meta);
     }
-    const body = el('div', 'pi-body'), act = el('div', 'wi-act'), more = expandButton(this.lang, false, this.onOk), status = el('span', 'wi-note'), hints = el('div', 'wi-hints');
-    const text = this.text = new TextBox('pi-desc', p.desc || '', center ? this.t('The text ends here') : '');
+    const body = el('div', 'pi-body'), act = el('div', 'wi-act'), more = expandButton(this.lang, less, this.onOk), status = el('span', 'wi-note'), hints = el('div', 'wi-hints');
+    const text = this.text = new TextBox('pi-desc', p.desc || '');
     status.setAttribute('role', 'status');         // read out by a screen reader when it changes
     body.appendChild(text.box);
     act.append(more, status);
     aside.append(body, act, el('div', 'pi-next', p.next || ''));
     if (center) aside.append(hints, el('div', 'wi-progress'));
-    const show = (button: Button) => { this.button = button; more.style.display = button ? '' : 'none'; if (button) labelButton(more, this.lang, button === 'less'); };
+    const show = (button: Button) => { this.button = button; more.style.display = button ? '' : 'none'; };
     this.fit = () => {
       if (center) return;
-      show(short ? 'more' : '');
-      const scrolls = text.fade();
-      this.cut = scrolls;
-      this.asks = short && !scrolls;
-      if (scrolls) { show('more'); text.fade(); }
+      show('');
+      this.cut = text.fade();
+      if (this.cut) { show('more'); text.fade(); }
     };
+    show(less ? 'less' : '');
     this.fit();
+    text.move();
     // The big panel is built once. A search only writes into places that are already there, so nothing moves.
-    this.update = center ? (button, note, busy) => {
-      show(button);
-      this.asks = button === 'more';
-      if (text.end) text.end.style.visibility = button === 'more' ? 'hidden' : '';
+    this.trying = center ? (t) => showTry(status, this.t(t.loose ? 'Similar titles' : 'Looking it up'), t) : null;
+    this.update = center ? (note, busy) => {
       setStatus(status, note, busy);
       this.root!.classList.toggle('wi-busy', busy);
-      hints.textContent = [text.fade() && this.scrolls(), this.hint('Info', 'search databases'), back && this.hint('Back', 'smaller'), !button && this.hint('OK', 'Close')].filter(Boolean).join('   ·   ');
+      const hint = () => { hints.textContent = [text.fade() && this.scrolls(), this.hint('Info', 'search databases'), !less && this.hint('OK', 'Close')].filter(Boolean).join('   ·   '); };
+      hint(); hint();                               // the line itself takes room: measured again with it in place
     } : null;
   }
 
@@ -263,9 +271,9 @@ export class InfoPopup {
 
   close(): void {
     if (this.root && this.root.parentNode) this.root.parentNode.removeChild(this.root);
-    this.root = this.text = this.update = this.choose = null;
+    this.root = this.text = this.update = this.trying = this.choose = null;
     this.fit = () => {};
     this.button = '';
-    this.asks = this.cut = false;
+    this.cut = false;
   }
 }

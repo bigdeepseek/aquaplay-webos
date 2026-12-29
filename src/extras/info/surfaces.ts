@@ -10,20 +10,21 @@ export interface Surface {
   at: string;               // on screen when this is
   desc: string; title: string; time?: string; channel?: string; logo?: string;
   label: 'line' | 'under' | 'edge';
+  moves?: true;             // AquaPlay scrolls this one itself; the build compares it with AquaPlay's own list
 }
 
 const ROW = '#channel-list .ch-row.focused ', EPG = '#epg-panel.active .epg-row.focused ';
 export const SURFACES: Surface[] = [
   { where: 'panel', full: true, at: '#prog-info', desc: 'pi-desc', title: '#pi-title', label: 'under' },
   { where: 'osd', full: true, at: '#osd', desc: 'osd-desc', title: '#osd-name', label: 'line' },
-  { where: 'guide', full: false, at: '#view-replay', desc: 'rp-d-text', title: '#rp-d-title', time: '#rp-d-time', channel: '#rp-channel', logo: '#rp-logo', label: 'under' },
+  { where: 'guide', full: false, at: '#view-replay', desc: 'rp-d-text', title: '#rp-d-title', time: '#rp-d-time', channel: '#rp-channel', logo: '#rp-logo', label: 'under', moves: true },
   { where: 'guide', full: false, at: '#view-categories', desc: 'ct-ddesc', title: '#ct-dtitle', time: '#ct-dtime', channel: '#ct-dchname', logo: '#ct-dlogo', label: 'under' },
   { where: 'film', full: false, at: '#vod-film', desc: 'vf-plot', title: '#vf-title', channel: '#vf-kicker', label: 'line' },
-  { where: 'film', full: false, at: '#view-series', desc: 'sr-plot', title: '#sr-title', channel: '#sr-kicker', label: 'line' },
-  { where: 'film', full: false, at: '#view-vod .vod-about', desc: 'vod-plot', title: '#vod-title', channel: '#vod-heading', label: 'line' },
-  { where: 'guide', full: false, at: '#guide-grid', desc: 'gg-desc', title: '#gg-title', time: '#gg-when', channel: '#gg-chan', logo: '#gg-logo', label: 'under' },
-  { where: 'guide', full: false, at: '#programme-details', desc: 'pd-desc', title: '#pd-title', time: '#pd-time', channel: '#pd-name', logo: '#pd-logo', label: 'under' },
-  { where: 'guide', full: false, at: EPG + '.epg-title', desc: 'epg-desc', title: EPG + '.epg-title', time: EPG + '.epg-time', channel: '#pm-name', logo: '#pm-logo', label: 'edge' },
+  { where: 'film', full: false, at: '#view-series', desc: 'sr-plot', title: '#sr-title', channel: '#sr-kicker', label: 'line', moves: true },
+  { where: 'film', full: false, at: '#view-vod .vod-about', desc: 'vod-plot', title: '#vod-title', channel: '#vod-heading', label: 'line', moves: true },
+  { where: 'guide', full: false, at: '#guide-grid', desc: 'gg-desc', title: '#gg-title', time: '#gg-when', channel: '#gg-chan', logo: '#gg-logo', label: 'under', moves: true },
+  { where: 'guide', full: false, at: '#programme-details', desc: 'pd-desc', title: '#pd-title', time: '#pd-time', channel: '#pd-name', logo: '#pd-logo', label: 'under', moves: true },
+  { where: 'guide', full: false, at: EPG + '.epg-title', desc: 'epg-desc', title: EPG + '.epg-title', time: EPG + '.epg-time', channel: '#pm-name', logo: '#pm-logo', label: 'edge', moves: true },
   { where: 'list', full: false, at: ROW + '.ch-what', desc: 'pm-desc', title: ROW + '.ch-what', time: '#pm-now', channel: ROW + '.ch-name', logo: ROW + '.ch-logo', label: 'line' },
 ];
 

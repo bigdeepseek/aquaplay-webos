@@ -132,9 +132,11 @@ Clear cache / Reset settings / Reset everything also clear the bridge's data
 The Show more / Show less button appears only when text is hidden; without it OK
 closes the card and Info skips the detail step. Descriptions AquaPlay cuts beside the
 channel list and in the full-screen info bar fade out and name the key that shows the
-rest. In live full screen OK or Info first extends the info bar in place: up and down
-scroll a very long text, OK shows less and Back closes it. When the guide itself sent the
-text shortened, Show more looks up the whole description
+rest. Beside the channel list Info held down opens AquaPlay's own guide, as its Info
+does. In live full screen OK or Info first extends the info bar in place: up and down
+scroll a very long text, Back makes it small and OK closes it. Only Info on the big panel
+goes online; held down, there or on the card, it searches again. The search line shows
+each try, and what it finds by leaving words out is only offered as similar
 
 ## Supply chain
 

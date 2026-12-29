@@ -10,6 +10,7 @@ import { installPointer } from './pointer.ts';
 import { installSleepGuard } from './sleepguard.ts';
 import { installAdult } from './adult.ts';
 import { installExitMark } from './exitmark.ts';
+import { installEmptyGuide } from './emptyguide.ts';
 
 declare const __APP_ID__: string;
 declare const __AQUAPLAY_VERSION__: string;
@@ -45,6 +46,7 @@ w.AquaPlayWebOS = { version: __AQUAPLAY_VERSION__, avplay };
 installInfoLookup(w);
 installKeyRemap(w);
 installHousekeeping(w);
+installEmptyGuide(w);
 // Magic Remote: AquaPlay's own pointer mode; not while the info card (its own surface) is open.
 installPointer(w, () => !!document.getElementById('webos-info'));
 // A forgotten TV: AquaPlay's own sleep flow after two hours without the remote.
