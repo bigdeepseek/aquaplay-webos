@@ -1,118 +1,170 @@
-# AquaPlay IPTV for Samsung TVs
+# webOS bridge for AquaPlay IPTV (unofficial)
 
-A lightweight IPTV player for Samsung Smart TVs (Tizen). **Free, with everything included.**
+Runs the Samsung (Tizen) release of [AquaPlay IPTV] on LG webOS through a
+small **webOS bridge**
 
-![Live TV with the guide beside it](screenshots/01-live-tv-and-guide.jpg)
+This repository contains only the bridge and its build tools. AquaPlay is
+not included and no installable package is published. `node tools/fetch.mjs`
+downloads the pinned release from the developer's own releases page and
+checks its SHA-256. The package is then built and used on your own machine.
+The bridge loads in place of Samsung's platform script and everything else
+stays as released
 
-**[Download the latest version](https://github.com/AquaPlayIPTV/aquaplay-samsung/releases/latest)** · [Install guide](https://aquaplayiptv.github.io/samsung.html) · [Support AquaPlay on Ko-fi](https://ko-fi.com/devdolev)
+## Licence and trademarks
 
-This repository holds the releases of the Samsung app, ready to install with [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung). 
+AquaPlay is its developer's work and copyright. It is freeware under its own
+[licence](AquaPlay-LICENSE.txt), which covers only the unmodified package.
+The downloaded package in `vendor/` and everything built from it (`dist/`,
+`out/`, the `.ipk`) stays under that licence. Use the built `.ipk` on your
+own TVs and don't share it
 
-## What it does
+This project does not condone piracy. AquaPlay comes only from the
+developer's own releases and the bridge leaves AquaPlay's premium and
+licence checks alone
 
-**Setup and playlists**
-- M3U playlists, Xtream Codes accounts and MAG (Stalker) portals, several at once
-- Setup from your phone: scan a code on the TV and type the details on your phone. The playlist is encrypted on the phone and only your TV can read it.
-- An Xtream account can have a guide (EPG) address of its own, from the TV or from the phone
-- Reload a playlist on its own, or together with its guide; a catch-up type for each playlist
-- Linked devices: link your TVs and boxes with a code, and they share playlists, favourites and Continue watching; a new TV can be set up like another one
-- The date your playlist expires, with reminders, and a User-Agent for each playlist
-- Send playlists and settings to another TV, and back up to your phone or a file, or send a backup from your phone to the TV
+The bridge and its build tools (everything this repository tracks) are
+free software under the [GNU GPL v3](COPYING): use and change them freely,
+but whoever distributes them, or anything built on them, must pass on the
+source and these same freedoms, so nobody can turn them into a paid closed
+product
 
-**Live TV and the guide**
-- Groups, favourites, recently watched and a catch-up group; pin, hide, lock and sort groups, and make your own (hold OK)
-- All favourites: one list with the favourites of every playlist
-- Backup channels for one that fails, or on to the next channel by itself
-- Sort favourites and give them their own numbers, number each group from 1, put a group in the main menu, and hide country codes in names
-- Categories in the TV Catalogue (films, sport, news and more) and programme pictures, where your guide has them
-- Multi-view: two channels at once (2023 TVs and newer)
-- Hide channels with no guide, and press Left or Right on the list to change group (settings)
-- Two layouts: the schedule beside the channel list, or a guide grid
-- A full programme guide: now and next on every channel, and a TV Catalogue over several days
-- A programme's episode number and title next to its title, where your provider's guide gives them
-- Programme reminders, and search across channels and programmes
-- Catch-up where your provider has it: replay programmes, start one over, and rewind live TV; the past days earlier guide reads brought are kept; when a programme ends, keep watching or go back
-- Record to a USB stick in the TV (2019 sets and later), while AquaPlay is open, with a full-screen Recordings page where you carry on where you stopped
-- Save a catch-up programme to the USB stick
-- CH+ and CH- can page the channel list a page at a time, either way round
-- Stream quality for each channel, and a channel's guide chosen by hand
-- Your own channel numbers and remote buttons, and a number pad on the screen for remotes without digit keys
+This is an independent project, not made or endorsed by the AquaPlay
+developer, Samsung or LG. AquaPlay is a trademark of its developer. Samsung
+and Tizen are trademarks of Samsung Electronics. LG and webOS are trademarks
+of LG Electronics. The names only say what the bridge works with
 
-**Movies and series**
-- Movies & Series on a screen of their own: sort, hide what you have watched, and jump by letter
-- Continue watching and Recently watched, which you can clear, Recently added, episodes marked as watched, and Skip intro and Up next
-- Sorted as your provider sends it, newest added, A to Z, year or rating, with a Default sort of your own, and quick even in a huge library
-- A page for each film, with its story, cast and director, and series in the same look with their cast and director and a row of episodes
-- Films and series from addons you add, with the address sent from your phone
-- New since last time and a New badge, a menu for each category (hide or lock it), the right film when the details are wrong, and descriptions translated with your own Google Gemini key
-- Cast and director on a page of their own, ratings from critics and viewers, and the other copies of a film on its page
-- Skip intros and credits in films and episodes, and a card for the next episode
-- Movies and Series open while the list is still loading
-- Trailers play inside AquaPlay
-- OK over a film or an episode shows the info bar first, with Pause ready; OK again pauses
-- Mark what you watch on your Simkl account
+## How it works
 
-**Playback**
-- Hold OK while watching for a menu with everything
-- Subtitles in a panel beside the picture: found online (OpenSubtitles), in your language, with sync, size and colour
-- Audio and subtitle tracks remembered for each channel, film or series, picture size; the remote's Subtitle and Audio buttons step through them
-- DVB subtitles on TVHeadend channels
-- A channel, film or episode that drops reconnects by itself, films and episodes from where they stopped
-- A choice of HLS player for live channels that keep stopping
-- The resolution and the sound on the info bar, and when a film or episode ends
-- A delay warning, a sleep timer and a clock in the corner
+AquaPlay picks its platform at start: `isTizen = !!webapis.avplay`. Its Tizen
+path is the one tuned for TV remotes and native playback, so the bridge
+(`src/bridge/`, no runtime dependencies) makes webOS look like a Samsung TV:
 
-**Yours**
-- Profiles with a picture and a PIN, each with their own favourites and history
-- Continue watching and your TV's inputs on the home screen
-- Aqua, OLED and Custom themes with 24 accent colours, four text sizes up to Extra large
-- 26 languages: English, Spanish, French, German, Portuguese, Italian, Polish, Russian, Hindi, Japanese, Korean, Hebrew, Arabic, Chinese, Turkish, Finnish, Vietnamese, Dutch, Romanian, Greek, Ukrainian, Swedish, Czech, Persian, Indonesian and Hungarian
-- Settings with a search, a parental PIN and channel locks
-- No advertisements, no tracking, no account
-
-AquaPlay is a player only and comes with no channels or content: you need a playlist from your own provider.
-
-| | |
+| AquaPlay uses (Tizen) | The bridge does on webOS |
 |---|---|
-| ![Your movies and series](screenshots/02-movies-and-series.jpg) | ![Add your playlist from your phone](screenshots/03-add-from-phone.jpg) |
-| ![The full TV guide](screenshots/04-tv-guide.jpg) | ![Start over and rewind live TV](screenshots/05-start-over-and-rewind.jpg) |
-| ![Continue where you stopped](screenshots/06-continue-watching.jpg) | ![Subtitles your way](screenshots/07-subtitle-style.jpg) |
-| ![Make it yours: themes, accent colours, text size and layouts](screenshots/08-make-it-yours.jpg) | |
+| `webapis.avplay` + `<object type="application/avplayer">` | Native `<video>` at the `setDisplayRect` rectangle → webOS hardware pipeline (HLS, MPEG-TS, MP4, MKV, HEVC, AC-3/E-AC-3). Full state machine, listeners, tracks, stream info, `GET_LIVE_DURATION`, AVPlay error names |
+| Remote keys (`keyCode`, Back = 10009) | webOS codes are identical except Back (461 → 10009) |
+| `tizen.application.exit()` | `window.close()` |
+| `tizen.systeminfo`, `tvinputdevice`, `websetting` | Minimal shims |
+| Self-update (downloads the Samsung `.wgt`) | Off through AquaPlay's own `AQUAPLAY_UPDATE` switch; updates come as a new `.ipk` |
+| `filesystem`, `download`, `archive`, `productinfo`, `tvinfo` | Deliberately absent; AquaPlay takes its non-Tizen path for each. Premium/licence logic is untouched |
 
-The pictures show made-up channels and films: AquaPlay plays what is in your own playlist.
+## Building
 
-## Install
+Node.js 24 and npm, nothing else; packaging uses Node's stdlib
 
-You need a Samsung Smart TV from 2017 or later (Tizen 3.0 or newer) and a computer (Windows, macOS or Linux) on the same network.
+```sh
+npm ci                        # dev tools, 7 exact-pinned packages
+node tools/fetch.mjs          # download + verify the pinned AquaPlay release (network)
+npm test                      # unit tests
+npx tsc --noEmit              # typecheck
+node tools/build.mjs          # bundle AquaPlay + the bridge into dist/
+node tools/ipk.mjs            # pack out/com.aquaplay.webos_<ver>_all.ipk
+```
 
-1. **Turn on Developer Mode on the TV.** Open *Apps*, then press **1 2 3 4 5** on the remote (or on the on-screen number pad). Switch *Developer mode* on, type your computer's IP address, choose OK, and restart the TV: hold the power button until it switches off and on again.
-2. **Get [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung)** on your computer and open it. It finds your TV.
-3. **Download AquaPlay**: the `.wgt` file from the [latest release](https://github.com/AquaPlayIPTV/aquaplay-samsung/releases/latest).
-4. **Install it**: in Apps2Samsung, choose your TV, choose to install your own package, and pick the AquaPlay file. The first time, Apps2Samsung may ask you to sign in to a Samsung account, to make the certificate your TV needs.
-5. **Open AquaPlay** from the TV's Apps and add your playlist, from the remote or from your phone.
+Preview in a desktop browser (arrows, Enter, Esc = Back, PgUp/PgDn = CH+/-):
 
-The `.wgt` is unsigned on purpose: Apps2Samsung signs it for your TV as it installs it.
+```sh
+node tools/build.mjs --dev && node tools/serve.mjs
+# app on http://127.0.0.1:8080, mock provider on :8081 (Xtream demo/demo)
+```
 
-## Updating
+`e2e/drive.mjs` scripts a remote-control session against the preview with
+screenshots (Playwright; `npx playwright install chromium` once). Steps:
+`up down left right ok back red green yellow blue chup chdown play pause
+info`, `hold:ok`, `wait:<ms>`, `type:<urlencoded>`, `shot:<label>`,
+`eval:<js>`
 
-Download the new `.wgt` and install it the same way, from the same computer. It replaces the old one and keeps your playlists and settings. From version 1.0.54, AquaPlay updates itself. From 1.0.56 it asks GitHub for this repository's latest release each time it opens, downloads a newer one by itself, checks it, and opens in it the next time you start AquaPlay (Settings → Advanced → New versions: update automatically, only say so, or off). Versions 1.0.40 to 1.0.53 only tell you when a new version is out.
+For live tries use public test playlists:
 
-A copy installed from a different computer was signed with a different certificate, and the TV will not install over it. Back up to your phone first (AquaPlay's Settings), then delete AquaPlay on the TV (Apps, then the settings gear) and install again.
+- [m3u-ip.tv demo] for codec, EPG and catch-up test streams
+- [iptv-org] and [Free-TV/IPTV] for officially free channels
 
-## Support AquaPlay
+## Installing on the TV
 
-AquaPlay is free on Samsung TVs. If you enjoy it, you can say thank you with a donation on **[Ko-fi](https://ko-fi.com/devdolev)**. It is in the app too: Settings, then *Support AquaPlay*.
+With root and telnet on port 23 (RootMyTV / Homebrew Channel):
 
-Join the **[Discord](https://discord.gg/5A5mDrwK8w)** · Follow **[@AquaPlayIPTV](https://x.com/AquaPlayIPTV)**
+```sh
+node tools/tv.mjs <tv-ip> install
+```
 
-## Also on Android TV
+It pushes the `.ipk` over the telnet session (base64, MD5-verified), installs
+it with `luna://com.webos.appInstallService/dev/install`, waits for the new
+bridge to be in place and launches the app. `tools/tv.mjs` also knows
+`launch`, `close`, `remove`, `logs` and `shell-cmd '<cmd>'`
 
-AquaPlay is on [Google Play](https://play.google.com/store/apps/details?id=com.aquaplay.tv) for Android TV and Google TV, with multi-view as well (some features are Premium there).
+Without root, the same `.ipk` installs with Homebrew Channel,
+[Device Manager] or LG's `ares-install` in Developer Mode
 
-## Questions, problems and ideas
+## Updating to a new AquaPlay release
 
-Ask on our **[Discord](https://discord.gg/5A5mDrwK8w)**, report a bug with an [issue](https://github.com/AquaPlayIPTV/aquaplay-samsung/issues), or write to devdolev@gmail.com. The [privacy policy](https://aquaplayiptv.github.io/privacy.html) says what AquaPlay keeps and sends.
+```sh
+node tools/update-check.mjs           # newer release? shows its notes and sha256
+node tools/update-check.mjs --apply   # pin it in aquaplay.lock.json
+```
 
-## Licence
+Then fetch, test, build, pack and install as above. The build refuses a file
+whose hash does not match, and checks the **AquaPlay contract** the bridge
+relies on (15 element ids such as `#prog-info`, `#osd-name`, and functions
+such as `Store.factoryReset`, `EPG.nowNext`). If a release renames any of
+them the build stops and lists them, so nothing breaks silently on a TV.
+Most releases need no bridge change at all
 
-Free to use and to share unmodified: see [LICENSE](LICENSE). AquaPlay is not made or endorsed by Samsung; Samsung and Tizen are trademarks of Samsung Electronics.
+## Info card (programme lookup)
+
+Info opens the programme's guide text in AquaPlay's own panel; pressing it again
+looks the programme up online, keyless, in AquaPlay's interface language:
+Cinemeta (a public, IMDb-based metadata service, with its image service) and
+TMDB (through a public community API, already localized) for films and series,
+Wikidata and Wikipedia for localized titles, plots and TV programmes, MyMemory for
+machine translation when a language is missing. Titles are read in all 26 languages
+AquaPlay has: seasons and episodes in either order, SxxEyy, years, age ratings.
+Every word the bridge knows is in one table, `src/languages.ts`, one row a language;
+the build adds words of your own from `local/words.json` when there is one.
+Only confident matches are shown; failures are never cached. AquaPlay's own
+Clear cache / Reset settings / Reset everything also clear the bridge's data
+
+| Key | Small | Big | Alternatives | Detail |
+|---|---|---|---|---|
+| Info | big | lookup | detail | small |
+| OK | show more | show less | show more | show less |
+| Back | close | small | big | alternatives |
+
+The Show more / Show less button appears only when text is hidden; without it OK
+closes the card and Info skips the detail step. Descriptions AquaPlay cuts beside the
+channel list and in the full-screen info bar fade out and name the key that shows the
+rest. In live full screen OK or Info first extends the info bar in place: up and down
+scroll a very long text, OK shows less and Back closes it. When the guide itself sent the
+text shortened, Show more looks up the whole description
+
+## Supply chain
+
+- The app ships **no npm code**: AquaPlay's files + the bridge, nothing else
+- Dev tools: esbuild, typescript, @playwright/test, all exact-pinned (7 packages total)
+- `.npmrc`: `ignore-scripts`, `save-exact`, `min-release-age=7` (blocks freshly published versions)
+- `npm audit signatures` and `npm audit` come clean after `npm ci`
+- The AquaPlay release is pinned by SHA-256; the zip reader rejects path traversal
+- Packaging uses Node's stdlib (no `ares-cli` dependency tree)
+
+## webOS-specific additions
+
+- **Magic Remote**: AquaPlay's own pointer mode, which it switches off on TVs,
+  is on: click any item, scroll with the wheel, drag the seek bar
+- **HLS subtitles**: webOS hides WebVTT subtitle renditions; the bridge reads
+  them and hands them to AquaPlay's subtitle renderer, synced to the picture
+- **Audio track names**: read from the stream when webOS does not report them
+- **Parental control**: AquaPlay's adult check learns group names in all its
+  languages, plus your own words (`webos.adult.words` in the app's local storage, a
+  comma-separated list; cleared by AquaPlay's own "Reset everything")
+
+## Known gaps
+
+- **Portals and channels that need their own User-Agent or headers**:
+  a page cannot set them on webOS; would need a webOS JS service (proxy)
+- **Free memory** is not reported, so AquaPlay's low-memory pauses do not trigger
+- **Catch-up/start-over**: wired to the native player, not verified yet
+
+[AquaPlay IPTV]: https://github.com/AquaPlayIPTV/aquaplay-samsung
+[m3u-ip.tv demo]: https://m3u-ip.tv/demo-pl.php?lang=en
+[iptv-org]: https://github.com/iptv-org/iptv
+[Free-TV/IPTV]: https://github.com/Free-TV/IPTV
+[Device Manager]: https://github.com/webosbrew/dev-manager-desktop
