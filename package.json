@@ -1,6 +1,6 @@
 {
   "name": "aquaplay-webos",
-  "version": "0.24.2",
+  "version": "0.24.3",
   "private": true,
   "description": "webOS port of AquaPlay IPTV: AquaPlay's Samsung release + a webOS bridge",
   "license": "GPL-3.0-only",

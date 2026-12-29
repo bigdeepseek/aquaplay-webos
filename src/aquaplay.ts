@@ -10,6 +10,7 @@ export interface Aqua {
   T?: (s: string, v?: Vars) => string;
   App?: { refreshPlaylist?: (what?: string) => void };
   Channels?: { playingChannel?: () => Channel | null; isFullscreen?: () => boolean; _hideOsd?: () => void; channels?: () => Channel[] };
+  Crash?: { bye?: (reason: string) => void };
   EPG?: { hasData?: () => boolean; nowNext?: (ch: Channel, at: number) => { now?: GuideEntry } | null; list?: (ch: Channel) => GuideEntry[]; episode?: (p: GuideEntry, long?: boolean) => string };
   Idle?: { setSleep: (min: number) => void; sleepMinutes: () => number };
   Keys?: { act?: (action: string) => void; nothingOver?: () => boolean; holdOk?: () => void };
@@ -23,7 +24,7 @@ export interface Aqua {
 export type AquaWindow = Window & Aqua;
 
 /** Names in AquaPlay's code and styles that the bridge relies on; the build fails when a release drops one. */
-export const CONTRACT = ['webapis.avplay', 'AQUAPLAY_UPDATE', 'DOMContentLoaded',
+export const CONTRACT = ['webapis.avplay', 'AQUAPLAY_UPDATE', 'DOMContentLoaded', 'Crash=', 'bye=',
   'factoryReset=', 'resetSettings=', 'refreshPlaylist=', 'needsPin=', 'activeProfile=', 'freezeReload', 'okHold',
   'nowNext=', 'episode=', 'playingChannel=', 'isFullscreen=', '_hideOsd=', '.act=function', 'nothingOver=', 'holdOk=',
   'noPointer=', 'isAdult=', 'zapOn=', 'hhmm=', 'timeSpan=', 'dateLabel=', 'setSleep=', 'sleepMinutes=', 'isPlaying=',
